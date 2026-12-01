@@ -4,6 +4,12 @@
  * vài bàn đang phục vụ ở thời điểm chạy. Gắn ảnh cho mọi tài nguyên có ảnh: logo + ảnh bìa nhà hàng,
  * ảnh danh mục, ảnh món (xem `demoImages.ts`).
  *
+ * Bổ sung field còn `null` cho dữ liệu đã có (xem `seedDetails`): mô tả/biểu tượng danh mục, mô tả +
+ * thời gian chế biến món, thông tin nhà hàng demo, ghi chú bàn đặt trước, và — cho một phần bản ghi như
+ * dữ liệu thật — tên khách/ghi chú phiên, ghi chú đơn/món, ghi chú thanh toán, ghi chú yêu cầu phục vụ.
+ * Chỉ ghi khi field đang `null` → không ghi đè giá trị đã có; field `null` mang nghĩa nghiệp vụ
+ * (closedAt của phiên đang mở, voidedAt, originalPrice khi không giảm giá…) được giữ nguyên.
+ *
  *   npm run seed:demo              # idempotent: chỉ thêm phần còn thiếu, không ghi đè dữ liệu đã có
  *   npm run seed:demo -- --reset   # xoá dữ liệu nghiệp vụ (giữ tài khoản không phải demo) rồi seed lại
  *   npm run seed:demo -- --no-images  # không gắn ảnh (vd. máy không có mạng)
@@ -29,9 +35,12 @@ import {
 import { toBusinessDate } from '../modules/orders/order.service';
 import { calculateBillTotals } from '../modules/orders/pricing';
 import { Payment } from '../modules/payments/payment.model';
-import { ServiceRequest } from '../modules/serviceRequests/serviceRequest.model';
+import {
+  ServiceRequest,
+  type ServiceRequestType,
+} from '../modules/serviceRequests/serviceRequest.model';
 import { TableSession } from '../modules/sessions/tableSession.model';
-import { RestaurantSettings } from '../modules/settings/settings.model';
+import { RestaurantSettings, SETTINGS_SINGLETON_KEY } from '../modules/settings/settings.model';
 import {
   DEFAULT_RESTAURANT_NAME,
   restaurantSettingsSchema,
@@ -110,7 +119,12 @@ export const DEMO_CATEGORIES = [
     description: 'Thịt nướng than hoa',
   },
   { slug: 'mon-chinh', name: 'Món chính', icon: '🍝', description: 'Mì Ý, pizza, hải sản' },
-  { slug: 'trang-mieng', name: 'Tráng miệng', icon: '🍰', description: null },
+  {
+    slug: 'trang-mieng',
+    name: 'Tráng miệng',
+    icon: '🍰',
+    description: 'Bánh ngọt và kem kết thúc bữa ăn',
+  },
   { slug: 'do-uong', name: 'Đồ uống', icon: '🍹', description: 'Nước ép, trà, cà phê, rượu vang' },
 ] as const;
 
@@ -122,7 +136,7 @@ interface DemoMenuItem {
   category: CategorySlug;
   price: number;
   originalPrice?: number;
-  description?: string;
+  description: string;
   tags?: MenuItemTag[];
   isAvailable?: boolean;
   prep?: number;
@@ -162,6 +176,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'sup-bi-do-kem-tuoi',
     name: 'Súp bí đỏ kem tươi',
+    description:
+      'Bí đỏ hầm mềm xay mịn cùng kem tươi và bơ, rắc hạt bí rang, dùng kèm bánh mì nướng giòn.',
     category: 'khai-vi',
     price: 65000,
     tags: ['vegetarian'],
@@ -171,6 +187,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'salad-caesar-ga-nuong',
     name: 'Salad Caesar gà nướng',
+    description:
+      'Xà lách romaine trộn sốt Caesar, phô mai Parmesan, bánh mì nướng giòn và ức gà nướng thảo mộc.',
     category: 'khai-vi',
     price: 95000,
     tags: ['bestseller'],
@@ -180,6 +198,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'banh-mi-bo-toi',
     name: 'Bánh mì bơ tỏi',
+    description:
+      'Bánh mì baguette nướng giòn phết bơ tỏi và rau mùi tây, hợp ăn kèm súp hoặc mì Ý.',
     category: 'khai-vi',
     price: 45000,
     tags: ['vegetarian'],
@@ -189,6 +209,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'goi-cuon-tom-thit',
     name: 'Gỏi cuốn tôm thịt',
+    description:
+      'Bánh tráng cuốn tôm, thịt heo luộc, bún và rau sống, chấm tương đậu phộng béo bùi.',
     category: 'khai-vi',
     price: 69000,
     prep: 8,
@@ -210,6 +232,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'suon-cuu-nuong-thao-moc',
     name: 'Sườn cừu nướng thảo mộc',
+    description:
+      'Sườn cừu Úc ướp hương thảo, tỏi và mù tạt Dijon, nướng than hoa, kèm khoai tây đút lò và sốt bạc hà.',
     category: 'bit-tet-nuong',
     price: 459000,
     tags: ['chef_recommend'],
@@ -221,6 +245,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'ba-chi-heo-nuong-mat-ong',
     name: 'Ba chỉ heo nướng mật ong',
+    description:
+      'Ba chỉ heo ướp mật ong, tỏi và tiêu đen, nướng than hoa cháy cạnh, kèm salad rau mầm và sốt BBQ nhà làm.',
     category: 'bit-tet-nuong',
     price: 189000,
     prep: 18,
@@ -229,6 +255,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'ga-nuong-la-chanh',
     name: 'Gà nướng lá chanh',
+    description:
+      'Đùi gà ướp sả, ớt và lá chanh, nướng than hoa da giòn, chấm muối ớt xanh cay nồng.',
     category: 'bit-tet-nuong',
     price: 169000,
     tags: ['spicy'],
@@ -239,6 +267,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'ca-hoi-ap-chao-sot-chanh-day',
     name: 'Cá hồi áp chảo sốt chanh dây',
+    description:
+      'Phi lê cá hồi Na Uy áp chảo da giòn, rưới sốt chanh dây chua ngọt, kèm măng tây và khoai tây bi.',
     category: 'mon-chinh',
     price: 289000,
     tags: ['chef_recommend'],
@@ -248,6 +278,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'mi-y-sot-bo-bam',
     name: 'Mì Ý sốt bò bằm',
+    description:
+      'Mì spaghetti sốt bò bằm Bolognese hầm cùng cà chua và rau thơm, rắc phô mai Parmesan.',
     category: 'mon-chinh',
     price: 149000,
     tags: ['bestseller'],
@@ -257,6 +289,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'mi-y-hai-san-sot-kem',
     name: 'Mì Ý hải sản sốt kem',
+    description:
+      'Mì fettuccine sốt kem với tôm, mực, nghêu và nấm, thoảng hương tỏi và rượu vang trắng.',
     category: 'mon-chinh',
     price: 179000,
     prep: 14,
@@ -265,6 +299,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'pizza-margherita',
     name: 'Pizza Margherita',
+    description:
+      'Đế bánh mỏng nướng lò, sốt cà chua, phô mai mozzarella tươi và lá húng quế. Có cỡ 20 cm và 30 cm.',
     category: 'mon-chinh',
     price: 159000,
     tags: ['vegetarian', 'new'],
@@ -285,6 +321,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'com-chien-hai-san',
     name: 'Cơm chiên hải sản',
+    description:
+      'Cơm chiên lửa lớn với tôm, mực, trứng và rau củ, nêm sốt ớt cay nhẹ, ăn kèm dưa leo.',
     category: 'mon-chinh',
     price: 129000,
     tags: ['spicy'],
@@ -295,6 +333,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'tiramisu',
     name: 'Tiramisu',
+    description:
+      'Bánh quy thấm cà phê espresso xen lớp kem mascarpone mềm mịn, phủ bột cacao — công thức Ý truyền thống.',
     category: 'trang-mieng',
     price: 79000,
     tags: ['bestseller'],
@@ -304,6 +344,7 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'banh-flan-caramel',
     name: 'Bánh flan caramel',
+    description: 'Bánh flan trứng sữa hấp mềm mịn, phủ lớp caramel đắng nhẹ, dùng lạnh.',
     category: 'trang-mieng',
     price: 39000,
     prep: 3,
@@ -312,6 +353,7 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'kem-vani-dau-tay',
     name: 'Kem vani dâu tây',
+    description: 'Kem vani dùng kèm dâu tây tươi Đà Lạt và sốt dâu nhà làm, chua ngọt mát lạnh.',
     category: 'trang-mieng',
     price: 55000,
     tags: ['new'],
@@ -322,6 +364,7 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'nuoc-cam-ep',
     name: 'Nước cam ép',
+    description: 'Cam tươi ép nguyên chất khi gọi món, không thêm đường, giàu vitamin C.',
     category: 'do-uong',
     price: 49000,
     prep: 4,
@@ -330,6 +373,7 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'tra-dao-cam-sa',
     name: 'Trà đào cam sả',
+    description: 'Trà đen ủ lạnh với đào ngâm, cam tươi và sả, thanh mát, thơm dịu.',
     category: 'do-uong',
     price: 45000,
     tags: ['bestseller'],
@@ -339,6 +383,7 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'ca-phe-sua-da',
     name: 'Cà phê sữa đá',
+    description: 'Cà phê phin Robusta pha đậm, hoà sữa đặc và đá — đúng vị cà phê Sài Gòn.',
     category: 'do-uong',
     price: 39000,
     prep: 3,
@@ -347,6 +392,8 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'ruou-vang-do-ly',
     name: 'Rượu vang đỏ (ly)',
+    description:
+      'Ly vang đỏ 150 ml dòng Cabernet Sauvignon, hương trái cây chín, hợp với bít tết và thịt nướng.',
     category: 'do-uong',
     price: 129000,
     prep: 2,
@@ -355,12 +402,21 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
   {
     slug: 'bia-heineken',
     name: 'Bia Heineken',
+    description: 'Bia Heineken chai 330 ml, phục vụ lạnh, kèm đá theo yêu cầu.',
     category: 'do-uong',
     price: 35000,
     prep: 1,
     weight: 7,
   },
-  { slug: 'nuoc-suoi', name: 'Nước suối', category: 'do-uong', price: 20000, prep: 1, weight: 5 },
+  {
+    slug: 'nuoc-suoi',
+    name: 'Nước suối',
+    description: 'Nước khoáng đóng chai 500 ml, phục vụ lạnh.',
+    category: 'do-uong',
+    price: 20000,
+    prep: 1,
+    weight: 5,
+  },
 ];
 
 /** Tài khoản nhân viên mẫu — hệ thống không phân quyền theo vai trò, ai đăng nhập cũng toàn quyền. */
@@ -370,6 +426,88 @@ export const DEMO_STAFF = [
   { fullName: 'Lê Thu Hà', email: 'thuha@lebistro.example' },
   { fullName: 'Phạm Đức Long', email: 'duclong@lebistro.example' },
 ] as const;
+
+/**
+ * Tỉ lệ bản ghi lịch sử được điền field tuỳ chọn (dữ liệu thật cũng chỉ một phần có tên khách/ghi
+ * chú). Bản ghi được chọn cố định theo `_id` (xem `stableFraction`) → chạy lại không chọn thêm.
+ */
+export const DEMO_DETAIL_RATIOS = {
+  customerName: 0.35,
+  sessionNote: 0.2,
+  orderNote: 0.2,
+  itemNote: 0.15,
+  paymentNote: 0.15,
+} as const;
+
+const DEMO_CUSTOMER_NAMES = [
+  'Anh Tuấn',
+  'Chị Hương',
+  'Anh Khoa',
+  'Chị Mai',
+  'Gia đình anh Phúc',
+  'Chị Ngọc Anh',
+  'Anh Dũng',
+  'Nhóm bạn chị Thảo',
+  'Anh Hoàng',
+  'Chị Linh',
+  'Anh Quân',
+  'Đoàn khách công ty',
+];
+
+const DEMO_SESSION_NOTES = [
+  'Khách đặt bàn trước qua điện thoại',
+  'Tổ chức sinh nhật – chuẩn bị bánh và nến',
+  'Có trẻ nhỏ, cần ghế em bé',
+  'Khách quen, ưu tiên phục vụ nhanh',
+  'Khách dị ứng đậu phộng',
+  'Tiếp khách công ty, cần xuất hoá đơn VAT',
+  'Khách muốn ngồi khu yên tĩnh',
+];
+
+const DEMO_ORDER_NOTES = [
+  'Lên món khai vị trước',
+  'Mang đồ uống ra trước',
+  'Lên món cùng lúc giúp mình',
+  'Ít cay giúp mình',
+  'Cho thêm chén nhỏ',
+  'Không bỏ ngò',
+];
+
+/** Ghi chú từng món trong đơn: theo danh mục, riêng vài món có ghi chú riêng. */
+const DEMO_ITEM_NOTES_BY_CATEGORY: Record<CategorySlug, string[]> = {
+  'khai-vi': ['Để riêng nước sốt', 'Không hành', 'Lên trước món chính'],
+  'bit-tet-nuong': ['Sốt để riêng', 'Cắt sẵn giúp mình', 'Ít muối'],
+  'mon-chinh': ['Không hành', 'Ít dầu mỡ', 'Làm nhanh giúp mình'],
+  'trang-mieng': ['Mang ra sau món chính', 'Thêm 1 muỗng'],
+  'do-uong': ['Ít đá', 'Không đá', 'Mang ra trước'],
+};
+const DEMO_ITEM_NOTES: Record<string, string[]> = {
+  'ga-nuong-la-chanh': ['Ít cay', 'Sốt để riêng'],
+  'com-chien-hai-san': ['Ít cay', 'Không hành'],
+  'pizza-margherita': ['Cắt 8 miếng', 'Thêm lá húng quế'],
+  'tra-dao-cam-sa': ['Ít đường', 'Ít đá'],
+  'ca-phe-sua-da': ['Ít ngọt', 'Đá để riêng'],
+  'ruou-vang-do-ly': ['Mang ra cùng món chính'],
+  'bia-heineken': ['Không đá', 'Ướp lạnh thêm'],
+  'nuoc-suoi': ['Không lấy lạnh'],
+};
+
+const DEMO_PAYMENT_NOTES: Record<PaymentMethod, string[]> = {
+  cash: ['Thu tại quầy', 'Khách quen', 'Khách lấy hoá đơn VAT'],
+  bank_transfer: ['Chuyển khoản qua mã QR', 'Đã đối soát chuyển khoản', 'Khách lấy hoá đơn VAT'],
+  card: ['Quẹt thẻ tại bàn', 'Thanh toán thẻ Visa', 'Khách lấy hoá đơn VAT'],
+};
+
+const DEMO_REQUEST_NOTES: Record<ServiceRequestType, string> = {
+  call_staff: 'Cho xin thêm khăn giấy',
+  request_water: 'Thêm 2 ly đá',
+  request_utensils: 'Cho xin thêm 2 bộ chén đũa',
+  request_bill: 'Xuất hoá đơn VAT giúp mình',
+  other: 'Cho mình xin mật khẩu wifi',
+};
+
+/** Ghi chú cho bàn demo đang `reserved` mà chưa có ghi chú. */
+const reservationNoteFor = (capacity: number) => `Khách đặt trước lúc 19:00 – ${capacity} người`;
 
 // ------------------------------------------------------------------ Tiện ích
 
@@ -399,6 +537,23 @@ function createRandom(seed: number) {
 type Random = ReturnType<typeof createRandom>;
 
 const addMinutes = (date: Date, minutes: number) => new Date(date.getTime() + minutes * MINUTE);
+
+/** Số trong [0, 1) cố định theo khoá (FNV-1a + trộn bit) → cùng bản ghi luôn cho cùng kết quả. */
+export function stableFraction(key: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
+  }
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
+}
+
+const stablePick = <T>(items: readonly T[], key: string): T =>
+  items[Math.floor(stableFraction(`${key}#pick`) * items.length)]!;
+
+const demoTableCode = (prefix: string, index: number) =>
+  `${prefix}${String(index).padStart(2, '0')}`;
 
 // ------------------------------------------------------------------ Seed danh mục
 
@@ -440,6 +595,8 @@ export interface SeedDemoResult {
     payments: number;
     activeSessions: number;
   };
+  /** Số field còn `null` vừa được điền (chạy lại → toàn 0). */
+  filled: SeedDetailsResult;
   images: {
     /** `cloudinary` = đã upload; `link` = lưu URL nguồn; `skipped` = không gắn ảnh. */
     mode: 'cloudinary' | 'link' | 'skipped';
@@ -488,7 +645,9 @@ async function seedAreasAndTables(): Promise<{ areas: number; tables: number }> 
       areas += 1;
     }
     for (let i = 1; i <= def.count; i += 1) {
-      const code = `${def.prefix}${String(i).padStart(2, '0')}`;
+      const code = demoTableCode(def.prefix, i);
+      const createdAt = new Date();
+      // timestamps: false → bàn đã có không bị đổi updatedAt mỗi lần chạy lại (tự đặt mốc khi tạo mới).
       const result = await Table.updateOne(
         { code },
         {
@@ -497,9 +656,11 @@ async function seedAreasAndTables(): Promise<{ areas: number; tables: number }> 
             name: `Bàn ${code}`,
             areaId: area._id,
             capacity: def.capacities[(i - 1) % def.capacities.length],
+            createdAt,
+            updatedAt: createdAt,
           },
         },
-        { upsert: true },
+        { upsert: true, timestamps: false },
       );
       tables += result.upsertedCount;
     }
@@ -524,7 +685,7 @@ async function seedMenu(): Promise<{ categories: number; menuItems: number }> {
     await MenuItem.create({
       name: def.name,
       slug: def.slug,
-      description: def.description ?? null,
+      description: def.description,
       categoryId: categoryIds.get(def.category),
       price: def.price,
       originalPrice: def.originalPrice ?? null,
@@ -1047,6 +1208,241 @@ async function seedHistory(now: Date): Promise<SeedDemoResult['history']> {
   };
 }
 
+// ------------------------------------------------------------------ Bổ sung field còn trống
+
+/** Số field vừa được điền (trước đó `null`) theo từng loại dữ liệu. */
+export interface SeedDetailsResult {
+  settings: number;
+  categories: number;
+  menuItems: number;
+  tables: number;
+  sessions: number;
+  orders: number;
+  orderItems: number;
+  payments: number;
+  serviceRequests: number;
+}
+
+interface FillOp {
+  /** Luôn kèm điều kiện field đang `null` → không ghi đè giá trị đã có (kể cả khi ghi đồng thời). */
+  filter: Record<string, unknown>;
+  set: Record<string, unknown>;
+  arrayFilters?: Record<string, unknown>[];
+}
+
+const fillWhenNull = (filter: Record<string, unknown>, field: string, value: unknown): FillOp => ({
+  filter: { ...filter, [field]: null },
+  set: { [field]: value },
+});
+
+/**
+ * Giá trị cố định cho (bản ghi, field), hoặc `undefined` nếu bản ghi nằm ngoài tỉ lệ được điền.
+ * Chạy lại luôn chọn đúng các bản ghi cũ → không điền dần thêm sau mỗi lần chạy.
+ */
+function detailFor<T>(
+  id: Types.ObjectId,
+  field: string,
+  ratio: number,
+  items: readonly T[],
+): T | undefined {
+  const key = `${id.toHexString()}:${field}`;
+  if (items.length === 0 || stableFraction(key) >= ratio) return undefined;
+  return stablePick(items, key);
+}
+
+/**
+ * Ghi theo lô, trả số lệnh đã sửa document (= số field được điền). `keepTimestamps`: ghi thẳng
+ * collection, giữ nguyên `updatedAt` của dữ liệu lịch sử (job tự đóng phiên trống dựa vào mốc này);
+ * ngược lại đi qua Mongoose (cast kiểu + cập nhật `updatedAt`).
+ */
+async function applyFills(
+  model: MongooseModel<any>, // eslint-disable-line @typescript-eslint/no-explicit-any
+  fills: FillOp[],
+  keepTimestamps: boolean,
+): Promise<number> {
+  if (fills.length === 0) return 0;
+  const ops = fills.map(({ filter, set, arrayFilters }) => ({
+    updateOne: { filter, update: { $set: set }, ...(arrayFilters ? { arrayFilters } : {}) },
+  }));
+  const result = keepTimestamps
+    ? await model.collection.bulkWrite(ops, { ordered: false })
+    : await model.bulkWrite(ops, { ordered: false });
+  return result.modifiedCount;
+}
+
+const SETTINGS_DETAIL_FIELDS = [
+  'slogan',
+  'description',
+  'address',
+  'phone',
+  'email',
+  'wifi',
+  'bankTransferInfo',
+] as const;
+
+/**
+ * Điền các field đang `null` của dữ liệu demo đã có. Không tạo/xoá bản ghi, không đổi số liệu (giá,
+ * tổng tiền, trạng thái, mốc thời gian) và không đụng field `null` mang nghĩa nghiệp vụ.
+ */
+async function seedDetails(): Promise<SeedDetailsResult> {
+  // Cài đặt: chỉ nhà hàng demo (nhà hàng thật đã đổi tên thì giữ nguyên).
+  const settingFills = SETTINGS_DETAIL_FIELDS.map((field) =>
+    fillWhenNull(
+      { key: SETTINGS_SINGLETON_KEY, name: DEMO_RESTAURANT_NAME },
+      field,
+      DEMO_SETTINGS[field],
+    ),
+  );
+
+  const categoryFills = DEMO_CATEGORIES.flatMap((def) => [
+    fillWhenNull({ slug: def.slug }, 'description', def.description),
+    fillWhenNull({ slug: def.slug }, 'icon', def.icon),
+  ]);
+  const menuItemFills = DEMO_MENU_ITEMS.flatMap((def) => [
+    fillWhenNull({ slug: def.slug }, 'description', def.description),
+    ...(def.prep === undefined
+      ? []
+      : [fillWhenNull({ slug: def.slug }, 'preparationTimeMinutes', def.prep)]),
+  ]);
+
+  // Bàn demo đang đặt trước nhưng chưa có ghi chú.
+  const demoTableCodes = DEMO_AREAS.flatMap((def) =>
+    Array.from({ length: def.count }, (_, i) => demoTableCode(def.prefix, i + 1)),
+  );
+  const reservedTables = await Table.find(
+    { code: { $in: demoTableCodes }, status: 'reserved', reservationNote: null },
+    { capacity: 1 },
+  ).lean();
+  const tableFills = reservedTables.map((table) =>
+    fillWhenNull(
+      { _id: table._id, status: 'reserved' },
+      'reservationNote',
+      reservationNoteFor(table.capacity),
+    ),
+  );
+
+  // Phiên: tên khách + ghi chú cho một phần phiên.
+  const sessions = await TableSession.find(
+    { $or: [{ customerName: null }, { note: null }] },
+    { customerName: 1, note: 1 },
+  ).lean();
+  const sessionFills: FillOp[] = [];
+  for (const session of sessions) {
+    const customerName =
+      session.customerName == null
+        ? detailFor(
+            session._id,
+            'customerName',
+            DEMO_DETAIL_RATIOS.customerName,
+            DEMO_CUSTOMER_NAMES,
+          )
+        : undefined;
+    if (customerName) {
+      sessionFills.push(fillWhenNull({ _id: session._id }, 'customerName', customerName));
+    }
+    const note =
+      session.note == null
+        ? detailFor(session._id, 'note', DEMO_DETAIL_RATIOS.sessionNote, DEMO_SESSION_NOTES)
+        : undefined;
+    if (note) sessionFills.push(fillWhenNull({ _id: session._id }, 'note', note));
+  }
+
+  // Đơn: ghi chú đơn + ghi chú từng món (chỉ món demo, ghi chú hợp với món/danh mục).
+  const demoBySlug = new Map(DEMO_MENU_ITEMS.map((def) => [def.slug, def]));
+  const demoMenu = await MenuItem.find(
+    { slug: { $in: [...demoBySlug.keys()] } },
+    { slug: 1 },
+  ).lean();
+  const slugById = new Map(demoMenu.map((item) => [item._id.toHexString(), item.slug]));
+  const orders = await Order.find(
+    { $or: [{ note: null }, { 'items.note': null }] },
+    { note: 1, 'items._id': 1, 'items.menuItemId': 1, 'items.note': 1 },
+  ).lean<
+    {
+      _id: Types.ObjectId;
+      note: string | null;
+      items: Pick<IOrderItem, '_id' | 'menuItemId' | 'note'>[];
+    }[]
+  >();
+  const orderFills: FillOp[] = [];
+  const orderItemFills: FillOp[] = [];
+  for (const order of orders) {
+    const note =
+      order.note == null
+        ? detailFor(order._id, 'note', DEMO_DETAIL_RATIOS.orderNote, DEMO_ORDER_NOTES)
+        : undefined;
+    if (note) orderFills.push(fillWhenNull({ _id: order._id }, 'note', note));
+    for (const item of order.items) {
+      const slug = item.menuItemId && slugById.get(item.menuItemId.toHexString());
+      if (item.note != null || !item._id || !slug) continue;
+      const itemNote = detailFor(
+        item._id,
+        'note',
+        DEMO_DETAIL_RATIOS.itemNote,
+        DEMO_ITEM_NOTES[slug] ?? DEMO_ITEM_NOTES_BY_CATEGORY[demoBySlug.get(slug)!.category],
+      );
+      if (!itemNote) continue;
+      orderItemFills.push({
+        filter: { _id: order._id },
+        set: { 'items.$[item].note': itemNote },
+        arrayFilters: [{ 'item._id': item._id, 'item.note': null }],
+      });
+    }
+  }
+
+  // Thanh toán: ghi chú hợp với phương thức (không đụng discountReason — chỉ có khi giảm giá).
+  const payments = await Payment.find({ note: null }, { method: 1 }).lean();
+  const paymentFills = payments.flatMap((payment) => {
+    const note = detailFor(
+      payment._id,
+      'note',
+      DEMO_DETAIL_RATIOS.paymentNote,
+      DEMO_PAYMENT_NOTES[payment.method as PaymentMethod] ?? [],
+    );
+    return note ? [fillWhenNull({ _id: payment._id }, 'note', note)] : [];
+  });
+
+  // Yêu cầu phục vụ: ghi chú theo loại yêu cầu.
+  const requests = await ServiceRequest.find({ note: null }, { type: 1 }).lean();
+  const requestFills = requests.flatMap((request) => {
+    const note = DEMO_REQUEST_NOTES[request.type];
+    return note ? [fillWhenNull({ _id: request._id }, 'note', note)] : [];
+  });
+
+  const [
+    settingsCount,
+    categories,
+    menuItems,
+    tables,
+    sessionCount,
+    orderCount,
+    orderItems,
+    paymentCount,
+    serviceRequests,
+  ] = await Promise.all([
+    applyFills(RestaurantSettings, settingFills, false),
+    applyFills(Category, categoryFills, false),
+    applyFills(MenuItem, menuItemFills, false),
+    applyFills(Table, tableFills, false),
+    applyFills(TableSession, sessionFills, true),
+    applyFills(Order, orderFills, true),
+    applyFills(Order, orderItemFills, true),
+    applyFills(Payment, paymentFills, true),
+    applyFills(ServiceRequest, requestFills, true),
+  ]);
+  return {
+    settings: settingsCount,
+    categories,
+    menuItems,
+    tables,
+    sessions: sessionCount,
+    orders: orderCount,
+    orderItems,
+    payments: paymentCount,
+    serviceRequests,
+  };
+}
+
 // ------------------------------------------------------------------ Entry
 
 export async function seedDemo(options: SeedDemoOptions = {}): Promise<SeedDemoResult> {
@@ -1062,6 +1458,7 @@ export async function seedDemo(options: SeedDemoOptions = {}): Promise<SeedDemoR
   const { categories, menuItems } = await seedMenu();
   const staff = await seedStaff(password);
   const history = await seedHistory(now);
+  const filled = await seedDetails();
   const images = await seedImages(options.images ?? 'auto', options.resolveImage);
 
   return {
@@ -1069,9 +1466,22 @@ export async function seedDemo(options: SeedDemoOptions = {}): Promise<SeedDemoR
     settingsApplied,
     created: { areas, tables, categories, menuItems, staff },
     history,
+    filled,
     images,
   };
 }
+
+const FILLED_LABELS: Record<keyof SeedDetailsResult, string> = {
+  settings: 'cài đặt',
+  categories: 'danh mục',
+  menuItems: 'món',
+  tables: 'bàn',
+  sessions: 'phiên',
+  orders: 'đơn',
+  orderItems: 'món trong đơn',
+  payments: 'thanh toán',
+  serviceRequests: 'yêu cầu phục vụ',
+};
 
 const CLI_FLAGS = ['--reset', '--yes', '--no-images'];
 const cliSchema = z.object({ reset: z.boolean(), yes: z.boolean(), images: z.boolean() });
@@ -1119,6 +1529,14 @@ async function main(): Promise<void> {
     } else {
       logger.warn('Đã có phiên/đơn/thanh toán — bỏ qua sinh lịch sử (dùng --reset để tạo lại)');
     }
+    const filledParts = (Object.keys(FILLED_LABELS) as (keyof SeedDetailsResult)[])
+      .filter((key) => result.filled[key] > 0)
+      .map((key) => `${FILLED_LABELS[key]} ${result.filled[key]}`);
+    logger.info(
+      filledParts.length > 0
+        ? `Bổ sung field còn trống: ${filledParts.join(', ')}`
+        : 'Không còn field trống cần bổ sung',
+    );
     if (images.mode === 'skipped') {
       logger.info('Bỏ qua ảnh (--no-images)');
     } else {

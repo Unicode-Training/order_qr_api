@@ -9,6 +9,7 @@ import { nextOrderNumber, toBusinessDate } from '../src/modules/orders/order.ser
 import { Payment } from '../src/modules/payments/payment.model';
 import { ServiceRequest } from '../src/modules/serviceRequests/serviceRequest.model';
 import { TableSession } from '../src/modules/sessions/tableSession.model';
+import { RestaurantSettings } from '../src/modules/settings/settings.model';
 import { getSettings, patchSettings } from '../src/modules/settings/settings.service';
 import { Table } from '../src/modules/tables/table.model';
 import { User } from '../src/modules/users/user.model';
@@ -20,11 +21,14 @@ import {
 import {
   DEFAULT_DEMO_PASSWORD,
   DEMO_CATEGORIES,
+  DEMO_DETAIL_RATIOS,
   DEMO_MENU_ITEMS,
   DEMO_RESTAURANT_NAME,
   DEMO_STAFF,
   parseSeedDemoArgs,
   seedDemo,
+  stableFraction,
+  type SeedDetailsResult,
 } from '../src/scripts/seed-demo';
 import { createUser, loginAs } from './helpers/auth';
 import { setupTestDb } from './helpers/db';
@@ -237,5 +241,177 @@ describe('seedDemo', () => {
     expect(result.images).toEqual({ mode: 'skipped', applied: 0, failed: 0 });
     expect(await MenuItem.countDocuments({ image: { $ne: null } })).toBe(0);
     expect((await getSettings()).logo).toBeNull();
+  });
+});
+
+describe('seedDemo — bổ sung field còn null', () => {
+  const sumFilled = (filled: SeedDetailsResult) =>
+    Object.values(filled).reduce((sum: number, n: number) => sum + n, 0);
+
+  it('mọi món/danh mục demo đều có mô tả; stableFraction cố định trong [0, 1)', () => {
+    for (const def of DEMO_CATEGORIES) expect(def.description.length).toBeGreaterThan(5);
+    for (const def of DEMO_MENU_ITEMS) {
+      expect(def.description.length).toBeGreaterThan(20);
+      expect(def.description.length).toBeLessThanOrEqual(1000);
+    }
+    const values = Array.from({ length: 2000 }, (_, i) => stableFraction(`id-${i}:note`));
+    expect(stableFraction('abc')).toBe(stableFraction('abc'));
+    expect(values.every((v) => v >= 0 && v < 1)).toBe(true);
+    const share = values.filter((v) => v < 0.2).length / values.length;
+    expect(share).toBeGreaterThan(0.15);
+    expect(share).toBeLessThan(0.25);
+  });
+
+  it('seed mới: điền mô tả, ghi chú bàn đặt trước, một phần tên khách/ghi chú; giữ null nghiệp vụ', async () => {
+    const result = await seedDemo({ now: NOW, images: 'skip' });
+
+    for (const item of await MenuItem.find().lean()) {
+      const def = DEMO_MENU_ITEMS.find((d) => d.slug === item.slug)!;
+      expect(item.description).toBe(def.description);
+      expect(item.originalPrice).toBe(def.originalPrice ?? null);
+    }
+    for (const category of await Category.find().lean()) {
+      expect(category.description).toBeTruthy();
+      expect(category.icon).toBeTruthy();
+    }
+    const reserved = await Table.findOne({ status: 'reserved' }).lean();
+    expect(reserved!.reservationNote).toMatch(/^Khách đặt trước lúc 19:00 – \d+ người$/);
+    expect(await Table.countDocuments({ reservationNote: { $ne: null } })).toBe(1);
+    for (const table of await Table.find().lean()) {
+      expect(table.qrToken).toBeTruthy();
+      expect(table.createdAt).toBeInstanceOf(Date);
+      expect(table.updatedAt).toBeInstanceOf(Date);
+    }
+
+    const sessions = await TableSession.find().lean();
+    const named = sessions.filter((s) => s.customerName).length / sessions.length;
+    expect(named).toBeGreaterThan(0.15);
+    expect(named).toBeLessThan(0.6);
+    expect(sessions.some((s) => s.note)).toBe(true);
+    expect(sessions.some((s) => s.note === null)).toBe(true);
+    // null nghiệp vụ giữ nguyên
+    for (const s of sessions.filter((x) => x.isActive)) {
+      expect(s).toMatchObject({ closedAt: null, closeReason: null, closedBy: null });
+    }
+    const orders = await Order.find().lean();
+    expect(orders.some((o) => o.note)).toBe(true);
+    const items = orders.flatMap((o) => o.items);
+    expect(items.some((i) => i.note)).toBe(true);
+    expect(items.filter((i) => i.itemStatus !== 'cancelled').every((i) => !i.cancelReason)).toBe(
+      true,
+    );
+    const payments = await Payment.find().lean();
+    expect(payments.some((p) => p.note)).toBe(true);
+    expect(payments.every((p) => p.discountReason === null && p.voidedAt === null)).toBe(true);
+    expect(await ServiceRequest.countDocuments({ note: null })).toBe(0);
+
+    expect(result.filled).toEqual({
+      settings: 0,
+      categories: 0,
+      menuItems: 0,
+      tables: 1,
+      sessions:
+        sessions.filter((s) => s.customerName).length + sessions.filter((s) => s.note).length,
+      orders: orders.filter((o) => o.note).length,
+      orderItems: items.filter((i) => i.note).length,
+      payments: payments.filter((p) => p.note).length,
+      // yêu cầu request_water đã có ghi chú ngay khi sinh lịch sử
+      serviceRequests: (await ServiceRequest.countDocuments()) - 1,
+    });
+    // Ghi chú hợp lệ theo schema
+    for (const doc of await Order.find().limit(30)) await doc.validate();
+    for (const doc of await TableSession.find().limit(30)) await doc.validate();
+
+    // Chạy lại: không điền thêm
+    const again = await seedDemo({ now: NOW, images: 'skip' });
+    expect(sumFilled(again.filled)).toBe(0);
+  });
+
+  it('DB cũ: chỉ điền field null, không ghi đè giá trị đã có, giữ updatedAt/số liệu lịch sử', async () => {
+    await seedDemo({ now: NOW, images: 'skip' });
+    // Giả lập dữ liệu seed cũ: các field mô tả/ghi chú còn null, bàn thiếu hẳn reservationNote.
+    await MenuItem.updateMany({}, { $set: { description: null } });
+    await MenuItem.updateOne({ slug: 'tiramisu' }, { $set: { description: 'Mô tả riêng' } });
+    await MenuItem.create({
+      name: 'Món riêng của quán',
+      slug: 'mon-rieng',
+      categoryId: (await Category.findOne().lean())!._id,
+      price: 50000,
+    });
+    await Category.updateMany({}, { $set: { description: null } });
+    await RestaurantSettings.updateOne({ key: 'default' }, { $set: { slogan: null, wifi: null } });
+    await Table.collection.updateMany({}, { $unset: { reservationNote: '' } });
+    await TableSession.collection.updateMany({}, { $set: { customerName: null, note: null } });
+    await Order.collection.updateMany({}, { $set: { note: null, 'items.$[].note': null } });
+    await Payment.collection.updateMany({}, { $set: { note: null } });
+    await ServiceRequest.collection.updateMany({}, { $set: { note: null } });
+    // Phiên chắc chắn được chọn điền tên khách nhưng đã có tên → giữ nguyên.
+    const sessions = await TableSession.find().lean();
+    const chosen = sessions.find(
+      (s) =>
+        stableFraction(`${s._id.toHexString()}:customerName`) < DEMO_DETAIL_RATIOS.customerName,
+    )!;
+    await TableSession.collection.updateOne(
+      { _id: chosen._id },
+      { $set: { customerName: 'Khách riêng' } },
+    );
+
+    const snapshot = async () => ({
+      sessions: (await TableSession.find().sort({ _id: 1 }).lean()).map((s) => [
+        s.status,
+        s.updatedAt.getTime(),
+      ]),
+      orders: (await Order.find().sort({ _id: 1 }).lean()).map((o) => [
+        o.status,
+        o.subtotal,
+        o.items.length,
+        o.updatedAt.getTime(),
+      ]),
+      payments: (await Payment.find().sort({ _id: 1 }).lean()).map((p) => [
+        p.total,
+        p.amountReceived,
+        p.updatedAt.getTime(),
+      ]),
+      requests: (await ServiceRequest.find().sort({ _id: 1 }).lean()).map((r) => [
+        r.status,
+        r.updatedAt.getTime(),
+      ]),
+      // Bàn không được điền gì → updatedAt giữ nguyên (upsert bàn demo không chạm bàn đã có).
+      tables: (await Table.find().sort({ code: 1 }).lean()).map((t) => [
+        t.status,
+        t.status === 'reserved' ? null : t.updatedAt.getTime(),
+      ]),
+    });
+    const before = await snapshot();
+
+    const result = await seedDemo({ now: NOW, images: 'skip' });
+    expect(result.history.generated).toBe(false);
+    expect(result.filled).toMatchObject({
+      settings: 2,
+      categories: DEMO_CATEGORIES.length,
+      menuItems: DEMO_MENU_ITEMS.length - 1,
+      tables: 1,
+      serviceRequests: await ServiceRequest.countDocuments(),
+    });
+    expect(result.filled.sessions).toBeGreaterThan(0);
+    expect(result.filled.orders).toBeGreaterThan(0);
+    expect(result.filled.orderItems).toBeGreaterThan(0);
+    expect(result.filled.payments).toBeGreaterThan(0);
+    expect(await snapshot()).toEqual(before);
+
+    expect((await MenuItem.findOne({ slug: 'tiramisu' }).lean())!.description).toBe('Mô tả riêng');
+    expect((await MenuItem.findOne({ slug: 'mon-rieng' }).lean())!.description).toBeNull();
+    expect(await MenuItem.countDocuments({ description: null })).toBe(1);
+    expect((await TableSession.findById(chosen._id).lean())!.customerName).toBe('Khách riêng');
+    const settings = await getSettings();
+    expect(settings.slogan).toBeTruthy();
+    expect(settings.wifi).toMatchObject({ ssid: 'LeBistro_Guest' });
+
+    // Nhà hàng đã đổi tên → không đụng cài đặt; chạy lại không điền thêm gì.
+    await patchSettings({ name: 'Quán của tôi' });
+    await RestaurantSettings.updateOne({ key: 'default' }, { $set: { slogan: null } });
+    const again = await seedDemo({ now: NOW, images: 'skip' });
+    expect(sumFilled(again.filled)).toBe(0);
+    expect((await getSettings()).slogan).toBeNull();
   });
 });
