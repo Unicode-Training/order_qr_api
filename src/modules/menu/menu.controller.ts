@@ -98,6 +98,13 @@ export async function getPublicMenu(req: Request, res: Response): Promise<void> 
   sendSuccess(res, await publicMenuService.getPublicMenu(req.query as unknown as PublicMenuQuery));
 }
 
+export async function listPublicMenuItems(req: Request, res: Response): Promise<void> {
+  sendSuccess(
+    res,
+    await publicMenuService.listPublicMenuItems(req.query as unknown as PublicMenuQuery),
+  );
+}
+
 export async function getPublicMenuItem(req: Request<IdParams>, res: Response): Promise<void> {
   sendSuccess(res, await publicMenuService.getPublicMenuItem(req.params.id));
 }

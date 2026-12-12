@@ -157,15 +157,15 @@ Tiền tố chung `/api/v1`. Chi tiết request/response: Swagger UI hoặc `doc
 
 **Công khai** (không cần đăng nhập)
 
-| Method | Path                                     | Mô tả                                               |
-| ------ | ---------------------------------------- | --------------------------------------------------- |
-| GET    | `/health`                                | Health check                                        |
-| POST   | `/auth/login`, `/auth/refresh`           | Đăng nhập, làm mới token (rate limit đăng nhập sai) |
-| POST   | `/auth/logout`                           | Thu hồi refresh token                               |
-| GET    | `/public/restaurant`                     | Thông tin nhà hàng, `isOpenNow`, `canOrderNow`      |
-| GET    | `/public/tables/resolve/:qrToken`        | Khách quét QR → bàn + nhà hàng                      |
-| GET    | `/public/menu`, `/public/menu-items/:id` | Thực đơn (lọc `search`, `category`, `tag`)          |
-| POST   | `/public/sessions`                       | Mở / tham gia phiên bàn → `sessionToken`            |
+| Method | Path                                                           | Mô tả                                                                                         |
+| ------ | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| GET    | `/health`                                                      | Health check                                                                                  |
+| POST   | `/auth/login`, `/auth/refresh`                                 | Đăng nhập, làm mới token (rate limit đăng nhập sai)                                           |
+| POST   | `/auth/logout`                                                 | Thu hồi refresh token                                                                         |
+| GET    | `/public/restaurant`                                           | Thông tin nhà hàng, `isOpenNow`, `canOrderNow`                                                |
+| GET    | `/public/tables/resolve/:qrToken`                              | Khách quét QR → bàn + nhà hàng                                                                |
+| GET    | `/public/menu`, `/public/menu-items`, `/public/menu-items/:id` | Thực đơn lồng danh mục / danh sách món phẳng (lọc `search`, `category`, `tag`) / chi tiết món |
+| POST   | `/public/sessions`                                             | Mở / tham gia phiên bàn → `sessionToken`                                                      |
 
 **Khách đã mở phiên** (header `X-Session-Token`)
 

@@ -244,4 +244,31 @@ export const menuSchemas = {
       totalItems: { type: 'integer' },
     },
   },
+  PublicMenuItemList: {
+    type: 'object',
+    properties: {
+      items: {
+        type: 'array',
+        items: {
+          allOf: [
+            { $ref: '#/components/schemas/PublicMenuItem' },
+            {
+              type: 'object',
+              properties: {
+                category: {
+                  type: 'object',
+                  properties: {
+                    id: idProp,
+                    name: { type: 'string', example: 'Món chính' },
+                    slug: { type: 'string', example: 'mon-chinh' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+      total: { type: 'integer', example: 22 },
+    },
+  },
 };

@@ -2085,6 +2085,47 @@
           }
         }
       },
+      "PublicMenuItemList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PublicMenuItem"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "category": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "example": "665f1c2e8b3a4d0012345678"
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "Món chính"
+                        },
+                        "slug": {
+                          "type": "string",
+                          "example": "mon-chinh"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "total": {
+            "type": "integer",
+            "example": 22
+          }
+        }
+      },
       "OpenSessionBody": {
         "type": "object",
         "required": [
@@ -8362,6 +8403,74 @@
                     },
                     "data": {
                       "$ref": "#/components/schemas/PublicMenu"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/public/menu-items": {
+      "get": {
+        "tags": [
+          "Menu"
+        ],
+        "summary": "Danh sách món cho khách (phẳng, không lồng danh mục)",
+        "description": "Cùng dữ liệu và bộ lọc với `GET /public/menu` nhưng trả mảng món phẳng.\nThứ tự: theo thứ tự danh mục rồi thứ tự món. Mỗi món kèm `category` rút gọn `{ id, name, slug }`.\nMón hết hàng vẫn được trả về với `isAvailable=false`. Món/danh mục bị ẩn không xuất hiện.\n",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "description": "Tìm theo tên món (có/không dấu)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "description": "id hoặc slug danh mục",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "bestseller",
+                "new",
+                "spicy",
+                "vegetarian",
+                "chef_recommend"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách món",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PublicMenuItemList"
                     }
                   }
                 }

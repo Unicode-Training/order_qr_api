@@ -499,6 +499,46 @@ describe('Thực đơn API', () => {
       expect(byHiddenCat.body.data.categories).toHaveLength(0);
     });
 
+    it('GET /public/menu-items trả danh sách món phẳng, cùng bộ lọc với /public/menu', async () => {
+      const drinks = await createCategory({ name: 'Đồ uống', sortOrder: 2 });
+      const mains = await createCategory({ name: 'Món chính', sortOrder: 1 });
+      const hiddenCat = await createCategory({ name: 'Ẩn', isActive: false });
+      await createItem({ name: 'Trà', categoryId: drinks.id, price: 5000, tags: ['new'] });
+      await createItem({ name: 'Phở', categoryId: mains.id, price: 50000, sortOrder: 2 });
+      await createItem({
+        name: 'Bún',
+        categoryId: mains.id,
+        price: 45000,
+        sortOrder: 1,
+        isAvailable: false,
+      });
+      await createItem({ name: 'Cơm ẩn', categoryId: mains.id, price: 1, isActive: false });
+      await createItem({ name: 'Trong ẩn', categoryId: hiddenCat.id, price: 1 });
+
+      const res = await api().get('/api/v1/public/menu-items');
+      expect(res.status).toBe(200);
+      const { items, total } = res.body.data;
+      expect(total).toBe(3);
+      expect(items.map((i: { name: string }) => i.name)).toEqual(['Bún', 'Phở', 'Trà']);
+      expect(items[0]).toMatchObject({
+        isAvailable: false,
+        categoryId: mains.id,
+        category: { id: mains.id, name: 'Món chính', slug: mains.slug },
+      });
+      expect(items[0]).not.toHaveProperty('isActive');
+      expect(items[0]).not.toHaveProperty('items');
+
+      const byTag = await api().get('/api/v1/public/menu-items?tag=new');
+      expect(byTag.body.data.items.map((i: { name: string }) => i.name)).toEqual(['Trà']);
+      const bySearch = await api().get('/api/v1/public/menu-items?search=pho');
+      expect(bySearch.body.data).toMatchObject({ total: 1, items: [{ name: 'Phở' }] });
+      const byCategory = await api().get(`/api/v1/public/menu-items?category=${drinks.slug}`);
+      expect(byCategory.body.data.items.map((i: { name: string }) => i.name)).toEqual(['Trà']);
+      const byHiddenCat = await api().get(`/api/v1/public/menu-items?category=${hiddenCat.id}`);
+      expect(byHiddenCat.body.data).toEqual({ items: [], total: 0 });
+      expect((await api().get('/api/v1/public/menu-items?tag=xyz')).status).toBe(400);
+    });
+
     it('GET /public/menu-items/:id theo id hoặc slug; món/danh mục ẩn → 404', async () => {
       const cat = await createCategory({ name: 'Món chính' });
       const hiddenCat = await createCategory({ name: 'Ẩn', isActive: false });

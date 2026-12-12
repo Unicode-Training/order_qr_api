@@ -27,6 +27,11 @@ export interface PublicMenu {
   totalItems: number;
 }
 
+export interface PublicMenuItemList {
+  items: (PublicMenuItemDto & { category: { id: string; name: string; slug: string } })[];
+  total: number;
+}
+
 function toPublicCategory(
   category: ICategory & { _id: { toString(): string } },
 ): PublicCategoryDto {
@@ -47,11 +52,8 @@ function idOrSlug(value: string): Record<string, unknown> {
     : { slug: value.toLowerCase() };
 }
 
-/**
- * Thực đơn cho khách: danh mục active (theo sortOrder) kèm món active (theo sortOrder).
- * Món hết hàng vẫn trả về với `isAvailable=false`. Khi có bộ lọc, danh mục không còn món nào bị bỏ.
- */
-export async function getPublicMenu(query: PublicMenuQuery): Promise<PublicMenu> {
+/** Danh mục + món active khớp bộ lọc (danh mục theo sortOrder, món theo sortOrder). */
+async function loadPublicMenuData(query: PublicMenuQuery) {
   const categoryFilter: QueryFilter<ICategory> = { isActive: true };
   if (query.category) Object.assign(categoryFilter, idOrSlug(query.category));
   const categories = await Category.find(categoryFilter).sort(CATEGORY_SORT).lean();
@@ -71,7 +73,15 @@ export async function getPublicMenu(query: PublicMenuQuery): Promise<PublicMenu>
     list.push(toPublicMenuItemDto(item));
     itemsByCategory.set(key, list);
   }
+  return { categories, itemsByCategory, totalItems: items.length };
+}
 
+/**
+ * Thực đơn cho khách: danh mục active (theo sortOrder) kèm món active (theo sortOrder).
+ * Món hết hàng vẫn trả về với `isAvailable=false`. Khi có bộ lọc, danh mục không còn món nào bị bỏ.
+ */
+export async function getPublicMenu(query: PublicMenuQuery): Promise<PublicMenu> {
+  const { categories, itemsByCategory, totalItems } = await loadPublicMenuData(query);
   const filtering = Boolean(query.search || query.tag);
   const result = categories
     .map((category) => ({
@@ -80,7 +90,21 @@ export async function getPublicMenu(query: PublicMenuQuery): Promise<PublicMenu>
     }))
     .filter((category) => !filtering || category.items.length > 0);
 
-  return { categories: result, totalItems: items.length };
+  return { categories: result, totalItems };
+}
+
+/**
+ * Danh sách món phẳng cho khách (cùng bộ lọc với `getPublicMenu`), không lồng trong danh mục.
+ * Thứ tự: theo thứ tự danh mục rồi thứ tự món — giống thứ tự khi duỗi phẳng `/public/menu`.
+ * Mỗi món kèm `category` rút gọn `{ id, name, slug }`.
+ */
+export async function listPublicMenuItems(query: PublicMenuQuery): Promise<PublicMenuItemList> {
+  const { categories, itemsByCategory, totalItems } = await loadPublicMenuData(query);
+  const items = categories.flatMap((category) => {
+    const ref = { id: category._id.toString(), name: category.name, slug: category.slug };
+    return (itemsByCategory.get(ref.id) ?? []).map((item) => ({ ...item, category: ref }));
+  });
+  return { items, total: totalItems };
 }
 
 /** Chi tiết món cho khách (theo id hoặc slug) — 404 nếu món hoặc danh mục đang ẩn. */

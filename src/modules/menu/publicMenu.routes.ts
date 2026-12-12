@@ -36,6 +36,38 @@ router.get('/menu', validate({ query: publicMenuQuerySchema }), menuController.g
 
 /**
  * @openapi
+ * /public/menu-items:
+ *   get:
+ *     tags: [Menu]
+ *     summary: Danh sách món cho khách (phẳng, không lồng danh mục)
+ *     description: |
+ *       Cùng dữ liệu và bộ lọc với `GET /public/menu` nhưng trả mảng món phẳng.
+ *       Thứ tự: theo thứ tự danh mục rồi thứ tự món. Mỗi món kèm `category` rút gọn `{ id, name, slug }`.
+ *       Món hết hàng vẫn được trả về với `isAvailable=false`. Món/danh mục bị ẩn không xuất hiện.
+ *     parameters:
+ *       - { in: query, name: search, description: Tìm theo tên món (có/không dấu), schema: { type: string } }
+ *       - { in: query, name: category, description: id hoặc slug danh mục, schema: { type: string } }
+ *       - { in: query, name: tag, schema: { type: string, enum: [bestseller, new, spicy, vegetarian, chef_recommend] } }
+ *     responses:
+ *       200:
+ *         description: Danh sách món
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 data: { $ref: '#/components/schemas/PublicMenuItemList' }
+ *       400: { $ref: '#/components/responses/ValidationError' }
+ */
+router.get(
+  '/menu-items',
+  validate({ query: publicMenuQuerySchema }),
+  menuController.listPublicMenuItems,
+);
+
+/**
+ * @openapi
  * /public/menu-items/{id}:
  *   get:
  *     tags: [Menu]
