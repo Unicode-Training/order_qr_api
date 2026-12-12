@@ -51,7 +51,7 @@ export interface TableDto {
   /** Ghi chú đặt bàn — chỉ có khi `reserved`. */
   reservationNote: string | null;
   qrToken: string;
-  /** Nội dung mã QR: `${CLIENT_URL}/t/${qrToken}`. */
+  /** Nội dung mã QR: `${CLIENT_URL}?qrToken=${qrToken}`. */
   qrUrl: string;
   qrTokenUpdatedAt: Date;
   /** Phiên chưa đóng của bàn (null nếu bàn không có phiên). */

@@ -226,7 +226,7 @@ const tableSchemas = {
       qrUrl: {
         type: 'string',
         format: 'uri',
-        example: 'http://localhost:3000/t/q1Wm2cZ0p8yH3nVt6Ra9LbXe4KdUs7Gf',
+        example: 'http://localhost:3000?qrToken=q1Wm2cZ0p8yH3nVt6Ra9LbXe4KdUs7Gf',
         description: 'Nội dung mã QR',
       },
       qrTokenUpdatedAt: { type: 'string', format: 'date-time' },

@@ -118,7 +118,7 @@ describe('Khu vực, bàn và mã QR', () => {
         status: 'available',
       });
       expect(res.body.data.qrToken).toMatch(/^[A-Za-z0-9_-]{32}$/);
-      expect(res.body.data.qrUrl).toBe(`http://localhost:3000/t/${res.body.data.qrToken}`);
+      expect(res.body.data.qrUrl).toBe(`http://localhost:3000?qrToken=${res.body.data.qrToken}`);
 
       const other = await createTable({ code: 'B09' });
       expect(other.qrToken).not.toBe(res.body.data.qrToken);
@@ -494,7 +494,7 @@ describe('Khu vực, bàn và mã QR', () => {
       const regen = await api().post(`/api/v1/admin/tables/${table.id}/qr/regenerate`).expect(200);
       const newToken = regen.body.data.qrToken as string;
       expect(newToken).not.toBe(table.qrToken);
-      expect(regen.body.data.qrUrl).toBe(`http://localhost:3000/t/${newToken}`);
+      expect(regen.body.data.qrUrl).toBe(`http://localhost:3000?qrToken=${newToken}`);
 
       const old = await supertest(app)
         .get(`/api/v1/public/tables/resolve/${table.qrToken}`)
