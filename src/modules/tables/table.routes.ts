@@ -284,7 +284,7 @@ adminTablesRouter.patch(
  *   get:
  *     tags: [Tables]
  *     summary: Ảnh mã QR của bàn (PNG hoặc SVG)
- *     description: 'Nội dung QR: `${CLIENT_URL}/t/${qrToken}`.'
+ *     description: 'Nội dung QR: `${CLIENT_URL}?qrToken=${qrToken}`.'
  *     security: [{ bearerAuth: [] }]
  *     parameters:
  *       - { in: path, name: id, required: true, schema: { type: string } }

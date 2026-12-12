@@ -8,9 +8,11 @@ export const QR_CONTENT_TYPES: Record<QrFormat, string> = {
   svg: 'image/svg+xml',
 };
 
-/** URL khách mở khi quét QR: `${CLIENT_URL}/t/${qrToken}`. */
+/** URL khách mở khi quét QR: `${CLIENT_URL}?qrToken=${qrToken}`. */
 export function buildTableQrUrl(qrToken: string): string {
-  return `${env.CLIENT_URL.replace(/\/+$/, '')}/t/${encodeURIComponent(qrToken)}`;
+  const base = env.CLIENT_URL.replace(/\/+$/, '');
+  const sep = base.includes('?') ? '&' : '?';
+  return `${base}${sep}qrToken=${encodeURIComponent(qrToken)}`;
 }
 
 const qrOptions = (size: number) => ({

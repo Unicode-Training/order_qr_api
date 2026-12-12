@@ -277,7 +277,7 @@ Lỗi:
 
 ### Mã QR gọi món tại bàn
 
-- Mỗi bàn có `qrToken` ngẫu nhiên 192 bit (base64url, 32 ký tự, unique). Nội dung QR: `${CLIENT_URL}/t/${qrToken}` (trường `qrUrl` trong response bàn).
+- Mỗi bàn có `qrToken` ngẫu nhiên 192 bit (base64url, 32 ký tự, unique). Nội dung QR: `${CLIENT_URL}?qrToken=${qrToken}` (trường `qrUrl` trong response bàn).
 - Ảnh QR một bàn: `GET /api/v1/admin/tables/:id/qr?format=png|svg&size=512` (`size` 64–2048 px, `download=true` để tải file). Header `Cache-Control: no-store`.
 - Sinh lại QR: `POST /api/v1/admin/tables/:id/qr/regenerate` → token cũ (QR đã in) lập tức không dùng được.
 - **Xuất hàng loạt để in: định dạng ZIP** — `GET /api/v1/admin/tables/qr/export` trả `application/zip` chứa các ảnh PNG đặt tên `<mã bàn>.png` (ví dụ `B08.png`). Mặc định xuất mọi bàn đang hoạt động; lọc bằng `areaId=...` hoặc `ids=id1,id2`; `includeInactive=true` để lấy cả bàn đã tắt; `size` như trên; tối đa 500 bàn/lần. (Chọn ZIP thay vì PDF vì PDF cần nhúng font tiếng Việt và cố định bố cục in; ZIP PNG cho phép frontend/nhà in tự dàn trang.)
