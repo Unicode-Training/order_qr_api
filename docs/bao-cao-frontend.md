@@ -1,8 +1,3 @@
-# Báo cáo cho Frontend: `discountPercent` / `discountAmount` trong các API tính bill
-
-> Phản hồi feedback: "Các API tính bill chưa có `discountPercent`, `discountAmount`, không khớp Figma".
-> Kết luận: feedback **đúng**. Backend đã bổ sung, tài liệu chi tiết xem Swagger (`/api-docs`) hoặc `docs/openapi.json`.
-
 ## 1. Hai loại giảm giá
 
 | Loại                          | Nguồn                                                   | Ở đâu trong response                          |
@@ -115,8 +110,6 @@ Gợi ý hiển thị: dòng món gạch ngang `originalUnitPrice` khi `discount
 
 ## 5. Lưu ý
 
-- **Đơn cũ** (đặt trước khi có tính năng) không lưu giá gốc → coi như không khuyến mãi: `discountPercent: null`, `discountAmount: 0`, `originalSubtotal = subtotal`. Seed demo đã điền bổ sung cho các món demo đang khuyến mãi khi đủ điều kiện.
+- **Đơn cũ** (đặt trước khi có tính năng) không lưu giá gốc → coi như không khuyến mãi: `discountPercent: null`, `discountAmount: 0`, `originalSubtotal = subtotal`. Seeding đã điền bổ sung cho các món demo đang khuyến mãi khi đủ điều kiện.
 - Giá gốc được **chụp lúc đặt món**: đổi `originalPrice` trong thực đơn sau đó không làm thay đổi đơn đã đặt.
-- Trên DB dùng chung hiện chỉ có 1 món đang khuyến mãi (`bit-tet-than-bo-uc`, 389.000 / 429.000). Muốn test thêm, đặt `originalPrice` cho món qua trang admin.
-- Danh sách phiên admin (`GET /admin/sessions`, field `subtotal`) chưa có tổng giảm theo món.
-- Số liệu ví dụ khớp với test `tests/itemDiscount.test.ts`.
+- Trên DB dùng chung hiện chỉ có 1 món đang khuyến mãi (`bit-tet-than-bo-uc`, 389.000 / 429.000). Nếu muốn em có thể thêm qua endpoint của admin
