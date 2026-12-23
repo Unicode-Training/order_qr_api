@@ -2,7 +2,7 @@ import type { Types } from 'mongoose';
 import { AppError } from '../../utils/AppError';
 import { Order, type IOrder, type OrderStatus } from '../orders/order.model';
 import { BILLABLE_STATUSES } from '../orders/order.service';
-import { calculateBillTotals, type BillTotals } from '../orders/pricing';
+import { calculateBillTotals, lineDiscountOf, type BillTotals } from '../orders/pricing';
 import {
   TableSession,
   type ITableSession,
@@ -28,6 +28,10 @@ export interface BillItem {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  /** Khuyến mãi theo món: đơn giá gốc, % giảm (null nếu không giảm), số tiền dòng được giảm. */
+  originalUnitPrice: number;
+  discountPercent: number | null;
+  discountAmount: number;
   note: string | null;
   itemStatus: OrderStatus;
 }
@@ -115,6 +119,7 @@ export async function computeBill(
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         lineTotal: item.lineTotal,
+        ...lineDiscountOf(item),
         note: item.note ?? null,
         itemStatus: item.itemStatus,
       });
@@ -130,6 +135,7 @@ export async function computeBill(
       serviceChargePercent: settings.serviceChargePercent,
     },
     discountAmount,
+    items.reduce((sum, item) => sum + item.discountAmount, 0),
   );
 
   const bankInfo = settings.paymentMethods.includes('bank_transfer')

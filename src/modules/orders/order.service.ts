@@ -26,7 +26,7 @@ import type {
   OrderLineInput,
   QuoteOrderInput,
 } from './order.schema';
-import { calculateTotals, type PriceBreakdown } from './pricing';
+import { calculateTotals, lineDiscountOf, type PriceBreakdown } from './pricing';
 
 /** Phiên bàn đã xác thực (do middleware requireGuestSession gắn vào req). */
 export interface GuestSessionRef {
@@ -61,6 +61,7 @@ export interface PricedLine {
   menuItemId: Types.ObjectId;
   nameSnapshot: string;
   priceSnapshot: number;
+  originalPriceSnapshot?: number | null;
   quantity: number;
   selectedOptions: ISelectedOptionSnapshot[];
   unitPrice: number;
@@ -112,7 +113,7 @@ export async function priceOrderLines(
 ): Promise<{ lines: PricedLine[]; subtotal: number }> {
   const ids = [...new Set(lines.map((line) => line.menuItemId.toLowerCase()))];
   const items = await MenuItem.find({ _id: { $in: ids }, isActive: true })
-    .select('name price isAvailable isActive categoryId optionGroups')
+    .select('name price originalPrice isAvailable isActive categoryId optionGroups')
     .lean<LeanMenuItem[]>();
   const activeCategoryIds = new Set(
     (
@@ -149,6 +150,8 @@ export async function priceOrderLines(
       menuItemId: item._id,
       nameSnapshot: item.name,
       priceSnapshot: item.price,
+      originalPriceSnapshot:
+        item.originalPrice != null && item.originalPrice > item.price ? item.originalPrice : null,
       quantity: line.quantity,
       selectedOptions: options,
       unitPrice: Math.max(0, unitPrice),
@@ -206,6 +209,10 @@ interface PricedLineDto {
   }[];
   unitPrice: number;
   lineTotal: number;
+  /** Khuyến mãi theo món (xem `lineDiscountOf`). */
+  originalUnitPrice: number;
+  discountPercent: number | null;
+  discountAmount: number;
   note: string | null;
 }
 
@@ -249,8 +256,20 @@ function toLineDto(line: PricedLine): PricedLineDto {
     })),
     unitPrice: line.unitPrice,
     lineTotal: line.lineTotal,
+    ...lineDiscountOf(line),
     note: line.note ?? null,
   };
+}
+
+/** Tổng tiền được giảm nhờ khuyến mãi theo món (bỏ món đã huỷ). */
+export function itemDiscountOf(
+  lines: (Parameters<typeof lineDiscountOf>[0] & { itemStatus?: OrderStatus })[],
+): number {
+  return lines.reduce(
+    (sum, line) =>
+      line.itemStatus === 'cancelled' ? sum : sum + lineDiscountOf(line).discountAmount,
+    0,
+  );
 }
 
 export type LeanOrder = IOrder & { _id: Types.ObjectId };
@@ -272,7 +291,10 @@ export function toOrderDto(order: LeanOrder, pricing: PricingConfig): OrderDto {
     })),
     note: order.note ?? null,
     subtotal: order.subtotal,
-    totals: calculateTotals(order.status === 'cancelled' ? 0 : order.subtotal, pricing),
+    totals:
+      order.status === 'cancelled'
+        ? calculateTotals(0, pricing)
+        : calculateTotals(order.subtotal, pricing, itemDiscountOf(order.items)),
     statusHistory: order.statusHistory.map((entry) => ({
       status: entry.status,
       at: entry.at,
@@ -302,7 +324,7 @@ export async function quoteOrder(input: QuoteOrderInput, now = new Date()): Prom
   );
   return {
     items: lines.map(toLineDto),
-    ...calculateTotals(subtotal, pricingOf(settings)),
+    ...calculateTotals(subtotal, pricingOf(settings), itemDiscountOf(lines)),
     canOrderNow: canOrderAt(settings, now),
     maxItemQuantityPerOrder: settings.ordering.maxItemQuantityPerOrder,
   };
@@ -461,7 +483,12 @@ export interface SessionBill extends PriceBreakdown {
 /** Tổng tạm tính của cả phiên (không tính đơn đã huỷ). */
 export async function getSessionBill(sessionId: string): Promise<SessionBill> {
   const [rows, orderCount, settings] = await Promise.all([
-    Order.aggregate<{ subtotal: number; activeOrderCount: number; itemCount: number }>([
+    Order.aggregate<{
+      subtotal: number;
+      activeOrderCount: number;
+      itemCount: number;
+      itemDiscountAmount: number;
+    }>([
       {
         $match: {
           sessionId: new Types.ObjectId(sessionId),
@@ -488,17 +515,53 @@ export async function getSessionBill(sessionId: string): Promise<SessionBill> {
               },
             },
           },
+          // Khuyến mãi theo món: (giá gốc − giá bán) × số lượng, bỏ món huỷ / không có giá gốc.
+          itemDiscountAmount: {
+            $sum: {
+              $reduce: {
+                input: '$items',
+                initialValue: 0,
+                in: {
+                  $add: [
+                    '$$value',
+                    {
+                      $cond: [
+                        {
+                          $and: [
+                            { $ne: ['$$this.itemStatus', 'cancelled'] },
+                            {
+                              $gt: [
+                                { $ifNull: ['$$this.originalPriceSnapshot', 0] },
+                                '$$this.priceSnapshot',
+                              ],
+                            },
+                          ],
+                        },
+                        {
+                          $multiply: [
+                            { $subtract: ['$$this.originalPriceSnapshot', '$$this.priceSnapshot'] },
+                            '$$this.quantity',
+                          ],
+                        },
+                        0,
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          },
         },
       },
     ]),
     Order.countDocuments({ sessionId }),
     getSettings(),
   ]);
-  const row = rows[0] ?? { subtotal: 0, activeOrderCount: 0, itemCount: 0 };
+  const row = rows[0] ?? { subtotal: 0, activeOrderCount: 0, itemCount: 0, itemDiscountAmount: 0 };
   return {
     orderCount,
     activeOrderCount: row.activeOrderCount,
     itemCount: row.itemCount,
-    ...calculateTotals(row.subtotal, pricingOf(settings)),
+    ...calculateTotals(row.subtotal, pricingOf(settings), row.itemDiscountAmount),
   };
 }

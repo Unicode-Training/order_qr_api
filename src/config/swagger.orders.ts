@@ -7,6 +7,42 @@ const errorContent = {
   'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } },
 };
 
+/** Khuyến mãi theo món ở cấp tổng — dùng chung cho PriceBreakdown và Bill. */
+export const itemDiscountTotalsProps = {
+  originalSubtotal: {
+    type: 'number',
+    example: 240000,
+    description:
+      'Tổng tiền món theo giá gốc (trước khuyến mãi theo món) = subtotal + itemDiscountAmount',
+  },
+  itemDiscountAmount: {
+    type: 'number',
+    example: 40000,
+    description:
+      'Tổng tiền được giảm nhờ khuyến mãi theo món (đã nằm sẵn trong subtotal, không trừ thêm)',
+  },
+};
+
+/** Khuyến mãi theo món ở cấp dòng — dùng chung cho dòng món của quote/đơn và BillItem. */
+export const lineDiscountProps = {
+  originalUnitPrice: {
+    type: 'number',
+    example: 90000,
+    description: 'Đơn giá theo giá gốc (giá gốc món + lựa chọn); không khuyến mãi → = unitPrice',
+  },
+  discountPercent: {
+    type: 'integer',
+    nullable: true,
+    example: 22,
+    description: '% giảm của món (như discountPercent ở thực đơn); không khuyến mãi → null',
+  },
+  discountAmount: {
+    type: 'number',
+    example: 40000,
+    description: 'Số tiền dòng được giảm = (giá gốc − giá bán) × số lượng; không khuyến mãi → 0',
+  },
+};
+
 const priceBreakdownProps = {
   currency: { type: 'string', example: 'VND' },
   subtotal: { type: 'number', example: 200000 },
@@ -19,6 +55,7 @@ const priceBreakdownProps = {
     description: 'VAT tính trên (subtotal + phí phục vụ)',
   },
   total: { type: 'number', example: 226800 },
+  ...itemDiscountTotalsProps,
 };
 
 const orderLineProps = {
@@ -41,6 +78,7 @@ const orderLineProps = {
   },
   unitPrice: { type: 'number', example: 70000, description: 'priceSnapshot + tổng priceDelta' },
   lineTotal: { type: 'number', example: 140000 },
+  ...lineDiscountProps,
   note: { type: 'string', nullable: true, example: 'Không hành' },
 };
 

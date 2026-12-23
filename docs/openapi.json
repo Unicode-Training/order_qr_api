@@ -2295,6 +2295,16 @@
           "total": {
             "type": "number",
             "example": 226800
+          },
+          "originalSubtotal": {
+            "type": "number",
+            "example": 240000,
+            "description": "Tổng tiền món theo giá gốc (trước khuyến mãi theo món) = subtotal + itemDiscountAmount"
+          },
+          "itemDiscountAmount": {
+            "type": "number",
+            "example": 40000,
+            "description": "Tổng tiền được giảm nhờ khuyến mãi theo món (đã nằm sẵn trong subtotal, không trừ thêm)"
           }
         }
       },
@@ -2348,6 +2358,16 @@
               "total": {
                 "type": "number",
                 "example": 226800
+              },
+              "originalSubtotal": {
+                "type": "number",
+                "example": 240000,
+                "description": "Tổng tiền món theo giá gốc (trước khuyến mãi theo món) = subtotal + itemDiscountAmount"
+              },
+              "itemDiscountAmount": {
+                "type": "number",
+                "example": 40000,
+                "description": "Tổng tiền được giảm nhờ khuyến mãi theo món (đã nằm sẵn trong subtotal, không trừ thêm)"
               }
             }
           }
@@ -2506,6 +2526,22 @@
                   "type": "number",
                   "example": 140000
                 },
+                "originalUnitPrice": {
+                  "type": "number",
+                  "example": 90000,
+                  "description": "Đơn giá theo giá gốc (giá gốc món + lựa chọn); không khuyến mãi → = unitPrice"
+                },
+                "discountPercent": {
+                  "type": "integer",
+                  "nullable": true,
+                  "example": 22,
+                  "description": "% giảm của món (như discountPercent ở thực đơn); không khuyến mãi → null"
+                },
+                "discountAmount": {
+                  "type": "number",
+                  "example": 40000,
+                  "description": "Số tiền dòng được giảm = (giá gốc − giá bán) × số lượng; không khuyến mãi → 0"
+                },
                 "note": {
                   "type": "string",
                   "nullable": true,
@@ -2542,6 +2578,16 @@
           "total": {
             "type": "number",
             "example": 226800
+          },
+          "originalSubtotal": {
+            "type": "number",
+            "example": 240000,
+            "description": "Tổng tiền món theo giá gốc (trước khuyến mãi theo món) = subtotal + itemDiscountAmount"
+          },
+          "itemDiscountAmount": {
+            "type": "number",
+            "example": 40000,
+            "description": "Tổng tiền được giảm nhờ khuyến mãi theo món (đã nằm sẵn trong subtotal, không trừ thêm)"
           },
           "canOrderNow": {
             "type": "boolean"
@@ -2653,6 +2699,22 @@
                 "lineTotal": {
                   "type": "number",
                   "example": 140000
+                },
+                "originalUnitPrice": {
+                  "type": "number",
+                  "example": 90000,
+                  "description": "Đơn giá theo giá gốc (giá gốc món + lựa chọn); không khuyến mãi → = unitPrice"
+                },
+                "discountPercent": {
+                  "type": "integer",
+                  "nullable": true,
+                  "example": 22,
+                  "description": "% giảm của món (như discountPercent ở thực đơn); không khuyến mãi → null"
+                },
+                "discountAmount": {
+                  "type": "number",
+                  "example": 40000,
+                  "description": "Số tiền dòng được giảm = (giá gốc − giá bán) × số lượng; không khuyến mãi → 0"
                 },
                 "note": {
                   "type": "string",
@@ -3188,6 +3250,22 @@
             "type": "number",
             "example": 140000
           },
+          "originalUnitPrice": {
+            "type": "number",
+            "example": 90000,
+            "description": "Đơn giá theo giá gốc (giá gốc món + lựa chọn); không khuyến mãi → = unitPrice"
+          },
+          "discountPercent": {
+            "type": "integer",
+            "nullable": true,
+            "example": 22,
+            "description": "% giảm của món (như discountPercent ở thực đơn); không khuyến mãi → null"
+          },
+          "discountAmount": {
+            "type": "number",
+            "example": 40000,
+            "description": "Số tiền dòng được giảm = (giá gốc − giá bán) × số lượng; không khuyến mãi → 0"
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -3387,13 +3465,29 @@
             "type": "number",
             "example": 16800
           },
+          "originalSubtotal": {
+            "type": "number",
+            "example": 240000,
+            "description": "Tổng tiền món theo giá gốc (trước khuyến mãi theo món) = subtotal + itemDiscountAmount"
+          },
+          "itemDiscountAmount": {
+            "type": "number",
+            "example": 40000,
+            "description": "Tổng tiền được giảm nhờ khuyến mãi theo món (đã nằm sẵn trong subtotal, không trừ thêm)"
+          },
           "totalBeforeDiscount": {
             "type": "number",
             "example": 226800
           },
           "discountAmount": {
             "type": "number",
-            "example": 0
+            "example": 0,
+            "description": "Giảm giá cấp hoá đơn (nhân viên nhập khi thu tiền), trừ vào tổng sau VAT/phí"
+          },
+          "discountPercent": {
+            "type": "number",
+            "example": 0,
+            "description": "% của discountAmount trên totalBeforeDiscount (làm tròn 2 chữ số); không giảm → 0"
           },
           "total": {
             "type": "number",
@@ -3578,6 +3672,11 @@
           "discount": {
             "type": "number",
             "example": 6800
+          },
+          "discountPercent": {
+            "type": "number",
+            "example": 3,
+            "description": "% của discount trên tổng trước giảm (total + discount), làm tròn 2 chữ số"
           },
           "discountReason": {
             "type": "string",

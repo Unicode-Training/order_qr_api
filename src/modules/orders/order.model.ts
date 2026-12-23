@@ -46,6 +46,11 @@ export interface IOrderItem {
   nameSnapshot: string;
   /** Giá gốc của món tại thời điểm đặt (chưa cộng lựa chọn). */
   priceSnapshot: number;
+  /**
+   * Giá gốc (trước khuyến mãi) của món lúc đặt = `originalPrice` của món nếu lớn hơn giá bán, ngược
+   * lại null. Đơn tạo trước khi có field này không có giá trị (undefined) → coi như không khuyến mãi.
+   */
+  originalPriceSnapshot?: number | null;
   quantity: number;
   selectedOptions: ISelectedOptionSnapshot[];
   /** priceSnapshot + tổng priceDelta của các lựa chọn. */
@@ -109,6 +114,7 @@ const orderItemSchema = new Schema<IOrderItem>({
   menuItemId: { type: Schema.Types.ObjectId, ref: 'MenuItem', required: true },
   nameSnapshot: { type: String, required: true },
   priceSnapshot: { type: Number, required: true, min: 0 },
+  originalPriceSnapshot: { type: Number, default: null, min: 0 },
   quantity: { type: Number, required: true, min: 1 },
   selectedOptions: { type: [selectedOptionSchema], default: [] },
   unitPrice: { type: Number, required: true },

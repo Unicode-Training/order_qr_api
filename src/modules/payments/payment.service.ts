@@ -9,7 +9,7 @@ import {
 } from '../../utils/pagination';
 import { Order } from '../orders/order.model';
 import { BILLABLE_STATUSES, toBusinessDate, type GuestSessionRef } from '../orders/order.service';
-import { roundMoney } from '../orders/pricing';
+import { percentOf, roundMoney } from '../orders/pricing';
 import {
   moveRequestsToTable,
   resolveOpenRequestsOfSession,
@@ -62,6 +62,8 @@ export interface PaymentDto {
   vatPercent: number;
   vat: number;
   discount: number;
+  /** % giảm giá trên tổng trước giảm (total + discount), làm tròn 2 chữ số. */
+  discountPercent: number;
   discountReason: string | null;
   total: number;
   method: PaymentMethod;
@@ -94,6 +96,7 @@ function toPaymentDto(payment: LeanPayment, names: Map<string, string>): Payment
     vatPercent: payment.vatPercent,
     vat: payment.vat,
     discount: payment.discount,
+    discountPercent: percentOf(payment.discount, payment.total + payment.discount),
     discountReason: payment.discountReason ?? null,
     total: payment.total,
     method: payment.method,

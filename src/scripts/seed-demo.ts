@@ -303,6 +303,7 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
       'Đế bánh mỏng nướng lò, sốt cà chua, phô mai mozzarella tươi và lá húng quế. Có cỡ 20 cm và 30 cm.',
     category: 'mon-chinh',
     price: 159000,
+    originalPrice: 189000,
     tags: ['vegetarian', 'new'],
     prep: 15,
     optionGroups: [
@@ -376,6 +377,7 @@ export const DEMO_MENU_ITEMS: DemoMenuItem[] = [
     description: 'Trà đen ủ lạnh với đào ngâm, cam tươi và sả, thanh mát, thơm dịu.',
     category: 'do-uong',
     price: 45000,
+    originalPrice: 55000,
     tags: ['bestseller'],
     prep: 4,
     weight: 8,
@@ -864,6 +866,11 @@ interface Ctx {
 const weightOf = (item: MenuDoc) =>
   DEMO_MENU_ITEMS.find((def) => def.slug === item.slug)?.weight ?? 3;
 
+/** Giá gốc chụp vào món của đơn (như luồng đặt món thật): chỉ khi lớn hơn giá bán. */
+function originalPriceOf(item: { price: number; originalPrice?: number | null }): number | null {
+  return item.originalPrice != null && item.originalPrice > item.price ? item.originalPrice : null;
+}
+
 function buildItems(ctx: Ctx, status: OrderStatus, count: number): IOrderItem[] {
   const { rnd } = ctx;
   const available = ctx.menu.filter((item) => item.isAvailable);
@@ -896,6 +903,7 @@ function buildItems(ctx: Ctx, status: OrderStatus, count: number): IOrderItem[] 
       menuItemId: menuItem._id,
       nameSnapshot: menuItem.name,
       priceSnapshot: menuItem.price,
+      originalPriceSnapshot: originalPriceOf(menuItem),
       quantity,
       selectedOptions,
       unitPrice,
@@ -1219,6 +1227,8 @@ export interface SeedDetailsResult {
   sessions: number;
   orders: number;
   orderItems: number;
+  /** Số đơn cũ vừa được điền giá gốc (`originalPriceSnapshot`) cho món đang khuyến mãi. */
+  orderItemPrices: number;
   payments: number;
   serviceRequests: number;
 }
@@ -1255,6 +1265,16 @@ function detailFor<T>(
  * collection, giữ nguyên `updatedAt` của dữ liệu lịch sử (job tự đóng phiên trống dựa vào mốc này);
  * ngược lại đi qua Mongoose (cast kiểu + cập nhật `updatedAt`).
  */
+/** Như `applyFills` nhưng mỗi thao tác áp cho mọi bản ghi khớp (updateMany), luôn giữ `updatedAt`. */
+async function applyFillsMany<T>(model: MongooseModel<T>, fills: FillOp[]): Promise<number> {
+  if (fills.length === 0) return 0;
+  const ops = fills.map(({ filter, set, arrayFilters }) => ({
+    updateMany: { filter, update: { $set: set }, ...(arrayFilters ? { arrayFilters } : {}) },
+  }));
+  const result = await model.collection.bulkWrite(ops, { ordered: false });
+  return result.modifiedCount;
+}
+
 async function applyFills(
   model: MongooseModel<any>, // eslint-disable-line @typescript-eslint/no-explicit-any
   fills: FillOp[],
@@ -1390,6 +1410,37 @@ async function seedDetails(): Promise<SeedDetailsResult> {
     }
   }
 
+  // Giá gốc của món trong đơn cũ (tạo trước khi có `originalPriceSnapshot`): chỉ món demo đang có
+  // khuyến mãi và đơn chụp đúng giá bán hiện tại (giá chưa đổi từ lúc đặt). Không đổi tiền của đơn.
+  const discountedMenu = await MenuItem.find(
+    { slug: { $in: [...demoBySlug.keys()] }, originalPrice: { $ne: null } },
+    { price: 1, originalPrice: 1 },
+  ).lean();
+  const orderItemPriceFills: FillOp[] = [];
+  for (const item of discountedMenu) {
+    const originalPriceSnapshot = originalPriceOf(item);
+    if (originalPriceSnapshot === null) continue;
+    orderItemPriceFills.push({
+      filter: {
+        items: {
+          $elemMatch: {
+            menuItemId: item._id,
+            priceSnapshot: item.price,
+            originalPriceSnapshot: null,
+          },
+        },
+      },
+      set: { 'items.$[item].originalPriceSnapshot': originalPriceSnapshot },
+      arrayFilters: [
+        {
+          'item.menuItemId': item._id,
+          'item.priceSnapshot': item.price,
+          'item.originalPriceSnapshot': null,
+        },
+      ],
+    });
+  }
+
   // Thanh toán: ghi chú hợp với phương thức (không đụng discountReason — chỉ có khi giảm giá).
   const payments = await Payment.find({ note: null }, { method: 1 }).lean();
   const paymentFills = payments.flatMap((payment) => {
@@ -1417,6 +1468,7 @@ async function seedDetails(): Promise<SeedDetailsResult> {
     sessionCount,
     orderCount,
     orderItems,
+    orderItemPrices,
     paymentCount,
     serviceRequests,
   ] = await Promise.all([
@@ -1427,6 +1479,7 @@ async function seedDetails(): Promise<SeedDetailsResult> {
     applyFills(TableSession, sessionFills, true),
     applyFills(Order, orderFills, true),
     applyFills(Order, orderItemFills, true),
+    applyFillsMany(Order, orderItemPriceFills),
     applyFills(Payment, paymentFills, true),
     applyFills(ServiceRequest, requestFills, true),
   ]);
@@ -1438,6 +1491,7 @@ async function seedDetails(): Promise<SeedDetailsResult> {
     sessions: sessionCount,
     orders: orderCount,
     orderItems,
+    orderItemPrices,
     payments: paymentCount,
     serviceRequests,
   };
@@ -1479,6 +1533,7 @@ const FILLED_LABELS: Record<keyof SeedDetailsResult, string> = {
   sessions: 'phiên',
   orders: 'đơn',
   orderItems: 'món trong đơn',
+  orderItemPrices: 'đơn có giá gốc món',
   payments: 'thanh toán',
   serviceRequests: 'yêu cầu phục vụ',
 };

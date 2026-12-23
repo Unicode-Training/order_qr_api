@@ -49,6 +49,8 @@ describe('calculateTotals', () => {
       vatPercent: 8,
       vatAmount: 16800,
       total: 226800,
+      originalSubtotal: 200000,
+      itemDiscountAmount: 0,
     });
     const odd = calculateTotals(33333, {
       currency: 'VND',

@@ -1,4 +1,5 @@
 /** Schemas OpenAPI cho hoá đơn, thanh toán, đóng/chuyển/huỷ phiên bàn. */
+import { itemDiscountTotalsProps, lineDiscountProps } from './swagger.orders';
 
 const ORDER_STATUSES = ['pending', 'confirmed', 'preparing', 'ready', 'served', 'cancelled'];
 const PAYMENT_METHODS = ['cash', 'bank_transfer', 'card'];
@@ -37,6 +38,7 @@ export const paymentSchemas = {
       quantity: { type: 'integer', example: 2 },
       unitPrice: { type: 'number', example: 70000 },
       lineTotal: { type: 'number', example: 140000 },
+      ...lineDiscountProps,
       note: { type: 'string', nullable: true },
       itemStatus: { type: 'string', enum: ORDER_STATUSES },
     },
@@ -75,8 +77,19 @@ export const paymentSchemas = {
       serviceCharge: { type: 'number', example: 10000 },
       vatPercent: { type: 'number', example: 8 },
       vatAmount: { type: 'number', example: 16800 },
+      ...itemDiscountTotalsProps,
       totalBeforeDiscount: { type: 'number', example: 226800 },
-      discountAmount: { type: 'number', example: 0 },
+      discountAmount: {
+        type: 'number',
+        example: 0,
+        description: 'Giảm giá cấp hoá đơn (nhân viên nhập khi thu tiền), trừ vào tổng sau VAT/phí',
+      },
+      discountPercent: {
+        type: 'number',
+        example: 0,
+        description:
+          '% của discountAmount trên totalBeforeDiscount (làm tròn 2 chữ số); không giảm → 0',
+      },
       total: { type: 'number', example: 226800 },
       paymentMethods: { type: 'array', items: { type: 'string', enum: PAYMENT_METHODS } },
       bankTransfer: {
@@ -163,6 +176,11 @@ export const paymentSchemas = {
       vatPercent: { type: 'number', example: 8 },
       vat: { type: 'number', example: 16800 },
       discount: { type: 'number', example: 6800 },
+      discountPercent: {
+        type: 'number',
+        example: 3,
+        description: '% của discount trên tổng trước giảm (total + discount), làm tròn 2 chữ số',
+      },
       discountReason: { type: 'string', nullable: true, example: 'Khách quen' },
       total: { type: 'number', example: 220000 },
       method: { type: 'string', enum: PAYMENT_METHODS },

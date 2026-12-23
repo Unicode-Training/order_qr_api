@@ -314,6 +314,7 @@ describe('seedDemo — bổ sung field còn null', () => {
         sessions.filter((s) => s.customerName).length + sessions.filter((s) => s.note).length,
       orders: orders.filter((o) => o.note).length,
       orderItems: items.filter((i) => i.note).length,
+      orderItemPrices: 0, // seed mới đã chụp giá gốc ngay khi sinh đơn
       payments: payments.filter((p) => p.note).length,
       // yêu cầu request_water đã có ghi chú ngay khi sinh lịch sử
       serviceRequests: (await ServiceRequest.countDocuments()) - 1,
@@ -413,5 +414,69 @@ describe('seedDemo — bổ sung field còn null', () => {
     const again = await seedDemo({ now: NOW, images: 'skip' });
     expect(sumFilled(again.filled)).toBe(0);
     expect((await getSettings()).slogan).toBeNull();
+  });
+
+  it('giá gốc món trong đơn: seed mới chụp ngay; DB cũ chỉ điền món đang khuyến mãi, giữ tiền/updatedAt', async () => {
+    await seedDemo({ now: NOW, images: 'skip' });
+    const discountedSlugs = DEMO_MENU_ITEMS.filter((d) => d.originalPrice).map((d) => d.slug);
+    expect(discountedSlugs.length).toBeGreaterThanOrEqual(3);
+    const discounted = await MenuItem.find({ slug: { $in: discountedSlugs } }).lean();
+    const originalById = new Map(discounted.map((m) => [m._id.toHexString(), m.originalPrice]));
+    const allItems = async () =>
+      (await Order.find().sort({ _id: 1 }).lean()).flatMap((o) => o.items);
+
+    // Seed mới: món khuyến mãi có giá gốc, món khác null.
+    const fresh = await allItems();
+    expect(fresh.some((i) => originalById.has(i.menuItemId.toHexString()))).toBe(true);
+    for (const item of fresh) {
+      expect(item.originalPriceSnapshot).toBe(
+        originalById.get(item.menuItemId.toHexString()) ?? null,
+      );
+    }
+
+    // Giả lập DB cũ: đơn chưa có field; một món đặt lúc giá khác (không điền), một món đã có giá trị (giữ).
+    await Order.collection.updateMany({}, { $unset: { 'items.$[].originalPriceSnapshot': '' } });
+    const steak = discounted.find((m) => m.slug === 'bit-tet-than-bo-uc')!;
+    const steakOrders = await Order.find({ 'items.menuItemId': steak._id }).sort({ _id: 1 }).lean();
+    expect(steakOrders.length).toBeGreaterThanOrEqual(2);
+    await Order.collection.updateOne(
+      { _id: steakOrders[0]!._id },
+      { $set: { 'items.$[s].priceSnapshot': 350000 } },
+      { arrayFilters: [{ 's.menuItemId': steak._id }] },
+    );
+    await Order.collection.updateOne(
+      { _id: steakOrders[1]!._id },
+      { $set: { 'items.$[s].originalPriceSnapshot': 500000 } },
+      { arrayFilters: [{ 's.menuItemId': steak._id }] },
+    );
+    const money = async () =>
+      (await Order.find().sort({ _id: 1 }).lean()).map((o) => [
+        o.subtotal,
+        o.items.map((i) => [i.unitPrice, i.lineTotal]),
+        o.updatedAt.getTime(),
+      ]);
+    const before = await money();
+
+    const result = await seedDemo({ now: NOW, images: 'skip' });
+    expect(result.filled.orderItemPrices).toBeGreaterThan(0);
+    expect(await money()).toEqual(before);
+    const orders = await Order.find().sort({ _id: 1 }).lean();
+    for (const order of orders) {
+      for (const item of order.items) {
+        const id = item.menuItemId.toHexString();
+        if (order._id.equals(steakOrders[0]!._id) && item.menuItemId.equals(steak._id)) {
+          expect(item.originalPriceSnapshot).toBeUndefined();
+        } else if (order._id.equals(steakOrders[1]!._id) && item.menuItemId.equals(steak._id)) {
+          expect(item.originalPriceSnapshot).toBe(500000);
+        } else if (originalById.has(id)) {
+          expect(item.originalPriceSnapshot).toBe(originalById.get(id));
+        } else {
+          expect(item.originalPriceSnapshot).toBeUndefined();
+        }
+      }
+    }
+
+    const again = await seedDemo({ now: NOW, images: 'skip' });
+    expect(again.filled.orderItemPrices).toBe(0);
   });
 });
